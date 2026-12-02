@@ -25,6 +25,7 @@ From the `code` folder, using the Python that has Isaac Sim installed:
     python train.py                      # explore, train, test (a few minutes)
     python isaac_run.py                  # closed-loop test, no window
     python isaac_run.py --gui --sensors 4   # watch it drive
+    python isaac_run.py --shots          # also save rendered pictures of the scene
 
 `train.py` must run first, because `isaac_run.py` loads the models it saves.
 

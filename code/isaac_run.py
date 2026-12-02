@@ -5,6 +5,7 @@ the network picks one of the 4 actions, and the robot pose is updated.
 
     python isaac_run.py                  # no window, tests the 2, 4 and 24 sensor networks
     python isaac_run.py --gui --sensors 4
+    python isaac_run.py --shots          # also save pictures of the Isaac Sim scene
 """
 import argparse
 import math
@@ -14,6 +15,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--gui", action="store_true", help="open the Isaac Sim window")
 parser.add_argument("--sensors", type=int, nargs="+", default=[2, 4, 24], choices=[2, 4, 24])
 parser.add_argument("--seconds", type=float, default=180.0, help="simulated driving time per network")
+parser.add_argument("--shots", action="store_true", help="save rendered pictures of the scene")
 args = parser.parse_args()
 
 from isaacsim import SimulationApp  # must be created before any omni / pxr import
@@ -156,6 +158,71 @@ def plot(results):
     plt.close()
 
 
+def render_shots(path):
+    """Save two rendered pictures: the room with the driven path, and the 24 sensor rays."""
+    import omni.replicator.core as rep
+
+    stage = omni.usd.get_context().get_stage()
+
+    def paint(prim_path, colour):
+        UsdGeom.Gprim(stage.GetPrimAtPath(prim_path)).CreateDisplayColorAttr([Gf.Vec3f(*colour)])
+
+    def line(prim_path, points, width, colour, counts=None):
+        curve = UsdGeom.BasisCurves.Define(stage, prim_path)
+        curve.CreateTypeAttr("linear")
+        curve.CreatePointsAttr([Gf.Vec3f(*map(float, p)) for p in points])
+        curve.CreateCurveVertexCountsAttr(counts or [len(points)])
+        curve.CreateWidthsAttr([width] * len(points))
+        curve.CreateDisplayColorAttr([Gf.Vec3f(*colour)])
+
+    # Everything added here is for looking at only; driving has already finished.
+    stage.GetPrimAtPath("/light").GetAttribute("inputs:intensity").Set(350.0)
+    sun = UsdLux.DistantLight.Define(stage, "/sun")
+    sun.CreateIntensityAttr(1500)
+    sun.AddRotateXYZOp().Set(Gf.Vec3f(35, 20, 0))
+    floor = UsdGeom.Mesh.Define(stage, "/floor")
+    floor.CreatePointsAttr([Gf.Vec3f(float(x), float(y), 0.0) for x, y in ROOM])
+    floor.CreateFaceVertexCountsAttr([len(ROOM)])
+    floor.CreateFaceVertexIndicesAttr(list(range(len(ROOM))))
+    floor.CreateSubdivisionSchemeAttr("none")
+    paint("/floor", (0.55, 0.55, 0.55))
+    for i in range(len(ROOM)):
+        paint(f"/walls/wall_{i}", (0.12, 0.22, 0.38))
+    line("/trail", [(x, y, 0.02) for x, y in path], 0.025, (0.05, 0.75, 0.2))
+
+    # Pose the robot near the inward corner and draw what its sensors measure there.
+    k = int(np.argmin(np.linalg.norm(path - (-0.6, 0.0), axis=1)))
+    k = min(max(k, 1), len(path) - 1)
+    pos, step = path[k], path[k] - path[k - 1]
+    heading = math.atan2(step[1], step[0])
+    stage.GetPrimAtPath("/robot").GetAttribute("xformOp:translate").Set(Gf.Vec3d(float(pos[0]), float(pos[1]), 0.15))
+    stage.GetPrimAtPath("/robot").GetAttribute("xformOp:rotateZ").Set(math.degrees(heading))
+    readings = read_sensors(get_physx_scene_query_interface(), pos, heading)
+    rays = []
+    for i, r in enumerate(readings):
+        angle = heading + math.radians(-180 + 15 * i)
+        d = np.array([math.cos(angle), math.sin(angle)])
+        for dist in (RADIUS, RADIUS + r):
+            rays.append((*(pos + dist * d), 0.25))
+    line("/rays", rays, 0.012, (0.9, 0.1, 0.1), counts=[2] * 24)
+
+    views = {
+        "isaac_scene_overview.png": ((0.0, -4.6, 7.2), (0.0, -0.2, 0.0)),
+        "isaac_scene_sensors.png": ((float(pos[0]) + 0.6, float(pos[1]) - 2.4, 2.9), (float(pos[0]), float(pos[1]), 0.1)),
+    }
+    for name, (eye, target) in views.items():
+        camera = rep.create.camera(position=eye, look_at=target)
+        product = rep.create.render_product(camera, (1600, 1000))
+        rgb = rep.AnnotatorRegistry.get_annotator("rgb")
+        rgb.attach(product)
+        for _ in range(3):
+            rep.orchestrator.step(rt_subframes=32)
+        plt.imsave(OUT / "figures" / name, np.asarray(rgb.get_data())[:, :, :3])
+        rgb.detach()
+        product.destroy()
+        print(f"  saved figures/{name}", flush=True)
+
+
 def main():
     move, turn = build_scene()
     omni.timeline.get_timeline_interface().play()
@@ -178,6 +245,8 @@ def main():
         print(f"  finished {n} sensors", flush=True)
 
     plot(results)
+    if args.shots:
+        render_shots(results.get(4, next(iter(results.values())))["path"])
     lines += [
         "",
         "How to read this: a network passes if it keeps going round the room without touching a wall. "
