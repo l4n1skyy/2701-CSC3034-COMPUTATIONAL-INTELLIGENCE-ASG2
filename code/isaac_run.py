@@ -33,6 +33,7 @@ from omni.physx import get_physx_scene_query_interface
 from pxr import Gf, UsdGeom, UsdLux, UsdPhysics
 
 from common import ARCS, CLASSES, OUT, load_model, predict
+from style import COLOURS, INK, PANEL
 
 # L-shaped room (metres): has both inward and outward corners.
 ROOM = np.array([(0, 0), (6, 0), (6, 3), (3, 3), (3, 5), (0, 5)], float) - (3.0, 2.5)
@@ -50,7 +51,6 @@ ACTIONS = {           # forward speed (m/s), turn rate (rad/s, positive = left)
     "Sharp-Right-Turn": (0.05, -1.2),
     "Slight-Left-Turn": (0.20, 0.6),
 }
-COLOURS = ["tab:blue", "tab:orange", "tab:red", "tab:green"]
 
 
 def build_scene():
@@ -75,7 +75,7 @@ def build_scene():
     body = UsdGeom.Cylinder.Define(stage, "/robot/body")
     body.CreateRadiusAttr(RADIUS)
     body.CreateHeightAttr(0.3)
-    body.CreateDisplayColorAttr([Gf.Vec3f(0.2, 0.4, 0.9)])
+    body.CreateDisplayColorAttr([Gf.Vec3f(0.02, 0.38, 0.48)])
     nose = UsdGeom.Cube.Define(stage, "/robot/nose")
     nose.CreateSizeAttr(0.07)
     nose.AddTranslateOp().Set(Gf.Vec3d(RADIUS, 0, 0.18))
@@ -143,16 +143,18 @@ def plot(results):
     fig, axes = plt.subplots(1, len(results), figsize=(5.5 * len(results), 5), squeeze=False)
     outline = np.vstack([ROOM, ROOM[:1]])
     for ax, (n, r) in zip(axes[0], results.items()):
-        ax.plot(*outline.T, "k", lw=2)
+        ax.fill(*outline.T, color=PANEL, zorder=0)
+        ax.plot(*outline.T, color=INK, lw=4, solid_joinstyle="round")
+        ax.axis("off")
         for c, name in enumerate(CLASSES):
             pts = r["path"][1:][r["actions"] == c]
-            ax.scatter(*pts.T, s=4, color=COLOURS[c], label=name)
-        ax.plot(*START, "k*", ms=12, label="start")
+            ax.scatter(*pts.T, s=9, color=COLOURS[c], label=name)
+        ax.plot(*START, "*", color=INK, ms=9, ls="none", label="start")
         if r["collided"]:
             ax.plot(*r["path"][-1], "kX", ms=12, label="collision")
         ax.set_title(f"{n} sensors: {r['laps']:.2f} laps, {'collided' if r['collided'] else 'no collision'}")
         ax.set_aspect("equal")
-    axes[0][0].legend(fontsize=7, loc="upper right")
+    axes[0][0].legend(fontsize=8, loc="upper right", markerscale=1.5)
     plt.tight_layout()
     plt.savefig(OUT / "figures" / "isaac_trajectories.png", dpi=150)
     plt.close()
@@ -185,10 +187,10 @@ def render_shots(path):
     floor.CreateFaceVertexCountsAttr([len(ROOM)])
     floor.CreateFaceVertexIndicesAttr(list(range(len(ROOM))))
     floor.CreateSubdivisionSchemeAttr("none")
-    paint("/floor", (0.55, 0.55, 0.55))
+    paint("/floor", (0.62, 0.60, 0.68))
     for i in range(len(ROOM)):
-        paint(f"/walls/wall_{i}", (0.12, 0.22, 0.38))
-    line("/trail", [(x, y, 0.02) for x, y in path], 0.025, (0.05, 0.75, 0.2))
+        paint(f"/walls/wall_{i}", (0.10, 0.05, 0.28))
+    line("/trail", [(x, y, 0.02) for x, y in path], 0.03, (0.95, 0.45, 0.0))
 
     # Pose the robot near the inward corner and draw what its sensors measure there.
     k = int(np.argmin(np.linalg.norm(path - (-0.6, 0.0), axis=1)))
@@ -204,7 +206,7 @@ def render_shots(path):
         d = np.array([math.cos(angle), math.sin(angle)])
         for dist in (RADIUS, RADIUS + r):
             rays.append((*(pos + dist * d), 0.25))
-    line("/rays", rays, 0.012, (0.9, 0.1, 0.1), counts=[2] * 24)
+    line("/rays", rays, 0.012, (0.75, 0.0, 0.25), counts=[2] * 24)
 
     views = {
         "isaac_scene_overview.png": ((0.0, -4.6, 7.2), (0.0, -0.2, 0.0)),

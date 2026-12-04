@@ -33,6 +33,7 @@ From the `code` folder, using the Python that has Isaac Sim installed:
 
     code/common.py     dataset loading and the network
     code/train.py      analysis, training, testing, comparisons
+    code/style.py      colours and chart settings
     code/isaac_run.py  Isaac Sim scene, sensors and driving
     data/              the UCI files
     outputs/           results.md, isaac_results.md, figures/, saved models

@@ -13,6 +13,7 @@ import torch
 from torch import nn
 
 from common import CLASSES, OUT, SENSOR_SETS, load, make_net, predict, save_model
+from style import COLOURS, INK, SHADES
 
 SEEDS = range(5)
 CANDIDATES = [(8,), (16,), (32,), (32, 16), (64, 32)]
@@ -148,15 +149,24 @@ def explore():
            for i, n in enumerate(names)])
 
     plt.figure(figsize=(7, 4))
-    bars = plt.bar(CLASSES, counts)
-    plt.bar_label(bars)
+    bars = plt.barh(CLASSES, counts, 0.6, color=COLOURS)
+    plt.bar_label(bars, padding=4)
+    plt.gca().invert_yaxis()
+    plt.grid(axis="y", visible=False)
+    plt.xlim(0, 1.12 * counts.max())
     plt.title("Class distribution (imbalanced)")
-    plt.ylabel("samples")
+    plt.xlabel("samples")
     save_fig("class_distribution.png")
 
     fig, axes = plt.subplots(1, 4, figsize=(13, 3.5), sharey=True)
     for i, ax in enumerate(axes):
-        ax.boxplot([x4[y == c, i] for c in range(4)], showfliers=False)
+        boxes = ax.boxplot([x4[y == c, i] for c in range(4)], showfliers=False, patch_artist=True, widths=0.6,
+                           medianprops={"color": "white", "linewidth": 2})
+        for c, colour in enumerate(COLOURS):
+            boxes["boxes"][c].set(facecolor=colour, edgecolor=colour)
+            for line in boxes["whiskers"][2 * c:2 * c + 2] + boxes["caps"][2 * c:2 * c + 2]:
+                line.set(color=colour, linewidth=1.5)
+        ax.grid(axis="x", visible=False)
         ax.set_xticklabels(["Fwd", "Slight R", "Sharp R", "Slight L"], fontsize=8)
         ax.set_title(f"{names[i]} distance")
     axes[0].set_ylabel("distance")
@@ -233,19 +243,22 @@ def evaluate(hidden):
     plt.figure(figsize=(8, 4.5))
     pos = np.arange(len(SENSOR_SETS))
     for i, (label, values) in enumerate(chart.items()):
-        plt.bar_label(plt.bar(pos + (i - 1.5) * 0.2, values, 0.2, label=label), fmt="%.0f", fontsize=7)
+        colour = ["#c9c5d6", "#1aa7c0", "#e69500", "#5b3cc4"][i]  # the network gets the strong violet
+        bars = plt.bar(pos + (i - 1.5) * 0.2, values, 0.2, label=label, color=colour, edgecolor="white", linewidth=1.5)
+        plt.bar_label(bars, fmt="%.0f", fontsize=7)
     plt.xticks(pos, [f"{n} sensors" for n in SENSOR_SETS])
     plt.ylabel("test macro-F1 % (random split)")
     plt.ylim(0, 112)
     plt.legend(fontsize=7, ncol=4, loc="upper center")
+    plt.grid(axis="x", visible=False)
     plt.title("Model comparison")
     save_fig("model_comparison.png")
 
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.5))
     for ax, n in zip(axes, SENSOR_SETS):
         history = details[n][0]
-        ax.plot(history["train"], label="train")
-        ax.plot(history["val"], label="validation")
+        ax.plot(history["train"], color=COLOURS[0], lw=2, label="train")
+        ax.plot(history["val"], color=COLOURS[3], lw=1.5, label="validation")
         ax.set(title=f"{n} sensors", xlabel="epoch", yscale="log")
         ax.legend()
     axes[0].set_ylabel("cross-entropy loss")
@@ -256,10 +269,15 @@ def evaluate(hidden):
         _, true, pred = details[n]
         m = confusion(true, pred)
         share = m / np.maximum(m.sum(1, keepdims=True), 1)
-        ax.imshow(share, cmap="Blues", vmin=0, vmax=1)
+        ax.imshow(share, cmap=SHADES, vmin=0, vmax=1)
+        ax.grid(False)
+        ax.set_xticks(np.arange(-0.5, 4), minor=True)  # white gaps between the cells
+        ax.set_yticks(np.arange(-0.5, 4), minor=True)
+        ax.grid(which="minor", color="white", linewidth=3)
+        ax.tick_params(which="minor", length=0)
         for i in range(4):
             for j in range(4):
-                ax.text(j, i, m[i, j], ha="center", va="center", color="white" if share[i, j] > 0.5 else "black")
+                ax.text(j, i, m[i, j], ha="center", va="center", color="white" if share[i, j] > 0.5 else INK)
         short = ["Fwd", "Slight R", "Sharp R", "Slight L"]
         ax.set_xticks(range(4), short, fontsize=8)
         ax.set_yticks(range(4), short, fontsize=8)
