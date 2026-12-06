@@ -5,6 +5,17 @@ CSC3034 Computational Intelligence, Assignment 2.
 A feedforward network learns to pick one of 4 actions from ultrasound distances,
 then drives a simulated robot around a room in NVIDIA Isaac Sim.
 
+## Group members
+
+- Lanisha Anusri Saravanan
+- Vitalii Markov
+- Aakash Pai
+- Lai Eu Wen
+
+## Report
+
+[Read the report (Google Docs)](https://docs.google.com/document/d/1L-mtFVLxhjWk4Uqp3L8v8qOuKBxuAtLNX-uW12ZoKVo/edit?tab=t.0)
+
 ## Dataset
 
 Wall-Following Robot Navigation Data, UCI Machine Learning Repository (dataset 194),
